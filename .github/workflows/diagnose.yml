@@ -26,7 +26,9 @@ jobs:
           docker push --quiet localhost:5000/suite:1
       - name: Compressed size of each layer
         run: |
-          curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' localhost:5000/v2/suite/manifests/1 \
-          | jq -c '{layers: [.layers[].size], total_mib: ([.layers[].size] | add / 1048576)}'
+          R=localhost:5000/v2/suite/manifests
+          A='Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json'
+          DIGEST=$(curl -s -H "$A" $R/1 | jq -r '[.manifests[] | select(.platform.architecture == "amd64")][0].digest')
+          curl -s -H "$A" "$R/$DIGEST" | jq -c '{layers: [.layers[].size], total_mib: ([.layers[].size] | add / 1048576)}'
       - name: Run with no network
         run: time docker run --rm --network none --cpus 4 localhost:5000/suite:1
