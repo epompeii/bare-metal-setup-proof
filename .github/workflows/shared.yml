@@ -1,0 +1,54 @@
+name: Shared runner test
+
+on:
+  push:
+    branches: shared-runner-test
+
+jobs:
+  shared:
+    permissions:
+      contents: read
+      checks: write
+    runs-on: ubuntu-latest
+    env:
+      GH_CHECKS: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: bencherdev/bencher@main
+      - name: Build
+        run: |
+          for ref in main setup-bencher slower-mix; do
+            git worktree add --detach "../$ref" "origin/$ref"
+            cp Dockerfile "../$ref/Dockerfile"
+            docker build --quiet --tag "suite:$ref" "../$ref"
+          done
+      - name: Base
+        run: |
+          bencher run --quiet --project bare-metal-setup-proof \
+          --branch shared-base --hash "$(git rev-parse origin/main)" \
+          --testbed ubuntu-latest \
+          --threshold-measure latency --threshold-metric typical --threshold-test changepoint \
+          --threshold-max-sample-size 64 --threshold-upper-boundary 0.05 --threshold-significance 0.001 \
+          --adapter rust_criterion "docker run --rm suite:main" > base.json
+      - name: Same code
+        if: always()
+        run: |
+          bencher run --project bare-metal-setup-proof \
+          --branch shared-same --hash "$(git rev-parse origin/setup-bencher)" \
+          --start-point shared-base --start-point-hash "$(git rev-parse origin/main)" --start-point-reset \
+          --testbed ubuntu-latest \
+          --threshold-measure latency --threshold-metric typical --threshold-test percentage \
+          --threshold-max-sample-size 30 --threshold-upper-boundary 0.05 --error-on-alert \
+          --adapter rust_criterion --github-actions "$GH_CHECKS" "docker run --rm suite:setup-bencher"
+      - name: Slower code
+        if: always()
+        run: |
+          bencher run --project bare-metal-setup-proof \
+          --branch shared-slower --hash "$(git rev-parse origin/slower-mix)" \
+          --start-point shared-base --start-point-hash "$(git rev-parse origin/main)" --start-point-reset \
+          --testbed ubuntu-latest \
+          --threshold-measure latency --threshold-metric typical --threshold-test percentage \
+          --threshold-max-sample-size 30 --threshold-upper-boundary 0.05 --error-on-alert \
+          --adapter rust_criterion --github-actions "$GH_CHECKS" "docker run --rm suite:slower-mix"
