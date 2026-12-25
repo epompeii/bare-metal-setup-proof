@@ -1,0 +1,44 @@
+name: Bare Metal Baseline with Bencher
+
+on:
+  workflow_dispatch:
+    inputs:
+      dockerfile_ref:
+        description: The branch that holds the Dockerfile
+        required: true
+        default: setup-bencher
+
+jobs:
+  baseline:
+    name: Run the baseline on Bencher Bare Metal
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: bencherdev/bencher@main
+      - name: Take the Dockerfile of the setup branch
+        env:
+          DOCKERFILE_REF: ${{ inputs.dockerfile_ref }}
+        run: |
+          git fetch --depth 1 origin "$DOCKERFILE_REF"
+          git show FETCH_HEAD:Dockerfile > Dockerfile
+      - name: Build the benchmark Image
+        run: docker build --tag "registry.bencher.dev/bare-metal-setup-proof:$GITHUB_SHA" .
+      - name: Push the benchmark Image
+        run: docker push "registry.bencher.dev/bare-metal-setup-proof:$GITHUB_SHA"
+      - name: Run the baseline with Bencher
+        run: |
+          bencher run \
+          --project bare-metal-setup-proof \
+          --branch main \
+          --hash "$GITHUB_SHA" \
+          --threshold-measure latency \
+          --threshold-metric typical \
+          --threshold-test changepoint \
+          --threshold-max-sample-size 64 \
+          --threshold-upper-boundary 0.05 \
+          --threshold-significance 0.001 \
+          --adapter rust_criterion \
+          --image "bare-metal-setup-proof:$GITHUB_SHA" \
+          --spec intel-v1
