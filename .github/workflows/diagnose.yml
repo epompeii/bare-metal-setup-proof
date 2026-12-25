@@ -1,23 +1,32 @@
-name: Diagnose the benchmark Image
+name: Measure the benchmark Images
 
 on:
   push:
     branches: diagnose
 
 jobs:
-  diagnose:
+  measure:
     permissions:
       contents: read
     runs-on: ubuntu-latest
+    services:
+      registry:
+        image: registry:2
+        ports:
+          - 5000:5000
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile: [Dockerfile, Dockerfile.small]
     steps:
       - uses: actions/checkout@v6
-      - name: Build
-        run: docker build --quiet --tag suite .
+      - name: Build and push to a registry on this runner
+        run: |
+          docker build --quiet --file '${{ matrix.dockerfile }}' --tag localhost:5000/suite:1 .
+          docker push --quiet localhost:5000/suite:1
+      - name: Compressed size of each layer
+        run: |
+          curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' localhost:5000/v2/suite/manifests/1 \
+          | jq -c '{layers: [.layers[].size], total_mib: ([.layers[].size] | add / 1048576)}'
       - name: Run with no network
-        run: |
-          docker image inspect suite --format '{{json .Config}}'
-          docker run --rm --network none --cpus 4 suite; echo "exit $?"
-      - name: Run with no network and only the environment of the Image
-        if: always()
-        run: |
-          docker run --rm --network none --entrypoint env suite -u HOME -u HOSTNAME cargo bench --offline; echo "exit $?"
+        run: time docker run --rm --network none --cpus 4 localhost:5000/suite:1
