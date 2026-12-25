@@ -1,0 +1,23 @@
+name: Diagnose the benchmark Image
+
+on:
+  push:
+    branches: diagnose
+
+jobs:
+  diagnose:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build
+        run: docker build --quiet --tag suite .
+      - name: Run with no network
+        run: |
+          docker image inspect suite --format '{{json .Config}}'
+          docker run --rm --network none --cpus 4 suite; echo "exit $?"
+      - name: Run with no network and only the environment of the Image
+        if: always()
+        run: |
+          docker run --rm --network none --entrypoint env suite -u HOME -u HOSTNAME cargo bench --offline; echo "exit $?"
