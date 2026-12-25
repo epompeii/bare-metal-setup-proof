@@ -1,4 +1,4 @@
-const MIX_ROUNDS: u64 = 10_000;
+const MIX_ROUNDS: u64 = 13_000;
 
 /// Mix a seed through a fixed number of rounds.
 pub fn mix(seed: u64) -> u64 {
